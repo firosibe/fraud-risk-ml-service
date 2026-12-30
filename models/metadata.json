@@ -1,0 +1,18 @@
+{
+  "threshold": 0.06999999999999999,
+  "features": [
+    "TransactionAmt",
+    "card1",
+    "addr1",
+    "has_identity",
+    "card1_tx_count_24h",
+    "card1_spend_24h",
+    "card1_hist_avg_amt",
+    "amt_to_hist_avg_ratio",
+    "ProductCD",
+    "card4",
+    "card6",
+    "P_emaildomain",
+    "DeviceType"
+  ]
+}
