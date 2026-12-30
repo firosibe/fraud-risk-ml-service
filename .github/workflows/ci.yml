@@ -25,11 +25,13 @@ jobs:
       - name: Install Python dependencies
         run: |
           pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest httpx
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Smoke-test Evidently import
+        run: python -c "import evidently"
 
       - name: Run unit and leakage tests
-        run: python -m pytest tests/ -v
+        run: python -m pytest tests/ -v -W "error::DeprecationWarning:fastapi.testclient" -W "error:Using.*httpx.*starlette\.testclient"
 
       - name: Verify Docker image builds
         run: docker build -t fraud-risk-ml-service .

@@ -1,7 +1,7 @@
 {
   "decision_rule": "expected_value",
   "fp_cost": 15.0,
-  "global_threshold": 0.06999999999999999,
+  "global_threshold": 0.060000000000000005,
   "features": [
     "TransactionAmt",
     "card1",

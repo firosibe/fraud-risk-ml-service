@@ -20,63 +20,79 @@
 )
 SELECT
     *,
-    -- 1-hour cardholder velocity
-    COUNT(*) OVER (
-        PARTITION BY card1
-        ORDER BY TransactionDT
-        RANGE BETWEEN 3600 PRECEDING AND 1 PRECEDING
-    ) AS card1_tx_count_1h,
-
-    -- 24-hour cardholder velocity & spend
-    COUNT(*) OVER (
-        PARTITION BY card1
-        ORDER BY TransactionDT
-        RANGE BETWEEN 86400 PRECEDING AND 1 PRECEDING
-    ) AS card1_tx_count_24h,
-
-    COALESCE(SUM(TransactionAmt) OVER (
-        PARTITION BY card1
-        ORDER BY TransactionDT
-        RANGE BETWEEN 86400 PRECEDING AND 1 PRECEDING
-    ), 0.0) AS card1_spend_24h,
-
-    -- 7-day cardholder velocity
-    COUNT(*) OVER (
-        PARTITION BY card1
-        ORDER BY TransactionDT
-        RANGE BETWEEN 604800 PRECEDING AND 1 PRECEDING
-    ) AS card1_tx_count_7d,
-
-    -- Seconds since cardholder's previous transaction
-    COALESCE(
-        TransactionDT - LAG(TransactionDT) OVER (
+    -- 1-hour cardholder velocity (RANGE takes a single arithmetic ORDER BY key)
+    CASE WHEN card1 IS NULL THEN NULL ELSE
+        COUNT(*) OVER (
             PARTITION BY card1
             ORDER BY TransactionDT
-        ), -1
-    ) AS card1_secs_since_last_tx,
+            RANGE BETWEEN 3600 PRECEDING AND 1 PRECEDING
+        )
+    END AS card1_tx_count_1h,
 
-    -- 24-hour address velocity (helps when identity records are missing)
-    COUNT(*) OVER (
-        PARTITION BY addr1
-        ORDER BY TransactionDT
-        RANGE BETWEEN 86400 PRECEDING AND 1 PRECEDING
-    ) AS addr1_tx_count_24h,
+    -- 24-hour cardholder velocity & spend
+    CASE WHEN card1 IS NULL THEN NULL ELSE
+        COUNT(*) OVER (
+            PARTITION BY card1
+            ORDER BY TransactionDT
+            RANGE BETWEEN 86400 PRECEDING AND 1 PRECEDING
+        )
+    END AS card1_tx_count_24h,
 
-    -- Expanding historical average spend
-    COALESCE(AVG(TransactionAmt) OVER (
-        PARTITION BY card1
-        ORDER BY TransactionDT
-        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
-    ), TransactionAmt) AS card1_hist_avg_amt,
+    CASE WHEN card1 IS NULL THEN NULL ELSE
+        COALESCE(SUM(TransactionAmt) OVER (
+            PARTITION BY card1
+            ORDER BY TransactionDT
+            RANGE BETWEEN 86400 PRECEDING AND 1 PRECEDING
+        ), 0.0)
+    END AS card1_spend_24h,
+
+    -- 7-day cardholder velocity
+    CASE WHEN card1 IS NULL THEN NULL ELSE
+        COUNT(*) OVER (
+            PARTITION BY card1
+            ORDER BY TransactionDT
+            RANGE BETWEEN 604800 PRECEDING AND 1 PRECEDING
+        )
+    END AS card1_tx_count_7d,
+
+    -- Seconds since cardholder's previous transaction (deterministic tie-breaker)
+    CASE WHEN card1 IS NULL THEN -1 ELSE
+        COALESCE(
+            TransactionDT - LAG(TransactionDT) OVER (
+                PARTITION BY card1
+                ORDER BY TransactionDT, TransactionID
+            ), -1
+        )
+    END AS card1_secs_since_last_tx,
+
+    -- 24-hour address velocity (NULL addr1 guarded so missing keys are not pooled)
+    CASE WHEN addr1 IS NULL THEN NULL ELSE
+        COUNT(*) OVER (
+            PARTITION BY addr1
+            ORDER BY TransactionDT
+            RANGE BETWEEN 86400 PRECEDING AND 1 PRECEDING
+        )
+    END AS addr1_tx_count_24h,
+
+    -- Expanding historical average spend (deterministic tie-breaker)
+    CASE WHEN card1 IS NULL THEN TransactionAmt ELSE
+        COALESCE(AVG(TransactionAmt) OVER (
+            PARTITION BY card1
+            ORDER BY TransactionDT, TransactionID
+            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+        ), TransactionAmt)
+    END AS card1_hist_avg_amt,
 
     -- Ratio of current amount to historical average
     TransactionAmt / NULLIF(
-        COALESCE(AVG(TransactionAmt) OVER (
-            PARTITION BY card1
-            ORDER BY TransactionDT
-            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
-        ), TransactionAmt), 0
+        CASE WHEN card1 IS NULL THEN TransactionAmt ELSE
+            COALESCE(AVG(TransactionAmt) OVER (
+                PARTITION BY card1
+                ORDER BY TransactionDT, TransactionID
+                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+            ), TransactionAmt)
+        END, 0
     ) AS amt_to_hist_avg_ratio
 
 FROM joined
-ORDER BY TransactionDT ASC;
+ORDER BY TransactionDT ASC, TransactionID ASC;
